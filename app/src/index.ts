@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import { createServer } from 'http';
 import { logger } from './middleware/logger';
@@ -17,13 +18,13 @@ const app = express();
 
 // Middleware
 app.use(express.json());
-app.use(requestId);       // Attach x-request-id to every request
-app.use(httpLogger);      // Structured pino-http logging
+app.use(requestId); // Attach x-request-id to every request
+app.use(httpLogger); // Structured pino-http logging
 app.use(metricsMiddleware); // Record Prometheus RED metrics
 
 // Routes
-app.use('/', healthRouter);            // /healthz & /readyz
-app.use('/metrics', metricsRouter);    // Prometheus metrics
+app.use('/', healthRouter); // /healthz & /readyz
+app.use('/metrics', metricsRouter); // Prometheus metrics
 app.use('/api/v1/projects', projectsRouter);
 app.use('/api/v1/time-entries', timeEntriesRouter);
 

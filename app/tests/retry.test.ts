@@ -22,11 +22,16 @@ describe('withRetry', () => {
 
   it('throws after exhausting all attempts', async () => {
     await expect(
-      withRetry(async () => { throw new Error('Always fails'); }, {
-        maxAttempts: 3,
-        baseDelayMs: 1,
-        label: 'always-fail',
-      }),
+      withRetry(
+        async () => {
+          throw new Error('Always fails');
+        },
+        {
+          maxAttempts: 3,
+          baseDelayMs: 1,
+          label: 'always-fail',
+        },
+      ),
     ).rejects.toThrow('Always fails');
   });
 

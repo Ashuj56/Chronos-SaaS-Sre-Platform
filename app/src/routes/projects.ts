@@ -79,10 +79,10 @@ projectsRouter.delete(
   asyncHandler(async (req: Request, res: Response): Promise<void> => {
     const tenantId = getTenantId(req);
     const { id } = req.params;
-    const result = await pool.query(
-      'DELETE FROM projects WHERE id = $1 AND tenant_id = $2',
-      [id, tenantId],
-    );
+    const result = await pool.query('DELETE FROM projects WHERE id = $1 AND tenant_id = $2', [
+      id,
+      tenantId,
+    ]);
     if (result.rowCount === 0) {
       throw new AppError(404, `Project ${id} not found`, 'NOT_FOUND');
     }

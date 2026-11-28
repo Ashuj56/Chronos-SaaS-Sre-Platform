@@ -29,12 +29,7 @@ export function asyncHandler(
  * Global error handler — must be registered LAST via app.use().
  * Returns consistent JSON error envelopes and never leaks stack traces in prod.
  */
-export function errorHandler(
-  err: Error,
-  req: Request,
-  res: Response,
-  _next: NextFunction,
-): void {
+export function errorHandler(err: Error, req: Request, res: Response, _next: NextFunction): void {
   const requestId = req.headers['x-request-id'] as string;
 
   // Zod validation errors → 400 Bad Request
