@@ -1,0 +1,20 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# Kustomize base — wires all base manifests together
+# ═══════════════════════════════════════════════════════════════════════════════
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: saas-platform
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - hpa.yaml
+  - pdb.yaml
+  - ingress.yaml
+
+commonLabels:
+  app.kubernetes.io/part-of: saas-platform
+  app.kubernetes.io/managed-by: kustomize

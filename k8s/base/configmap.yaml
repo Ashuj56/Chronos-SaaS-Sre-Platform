@@ -1,0 +1,20 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# ConfigMap — non-secret runtime configuration
+# Secrets (DATABASE_URL, etc.) are injected via ExternalSecret / K8s Secret
+# and are NOT stored in this repo.
+# ═══════════════════════════════════════════════════════════════════════════════
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: saas-api-config
+  namespace: saas-platform
+  labels:
+    app.kubernetes.io/name: saas-api
+    app.kubernetes.io/component: config
+data:
+  NODE_ENV: "production"
+  PORT: "3000"
+  LOG_LEVEL: "info"
+  DB_POOL_MAX: "10"
+  DB_IDLE_TIMEOUT_MS: "30000"
+  DB_CONNECTION_TIMEOUT_MS: "5000"

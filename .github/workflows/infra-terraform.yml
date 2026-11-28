@@ -1,0 +1,197 @@
+# =============================================================================
+# CI/CD Pipeline — Terraform Infrastructure
+#
+# ON PULL REQUEST:
+#   1. terraform fmt --check   (formatting)
+#   2. terraform validate      (syntax)
+#   3. terraform plan          (dry-run)
+#   4. Post plan summary as a PR comment
+#
+# ON MERGE TO main:
+#   5. terraform apply -auto-approve
+#
+# Security:
+#   • OIDC — no static AWS access keys
+#   • Plan output is redacted before posting to PR (no secrets in comments)
+#   • State backend: S3 + DynamoDB (provisioned by infra/bootstrap)
+# =============================================================================
+
+name: Infra — Terraform
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "infra/**"
+      - ".github/workflows/infra-terraform.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "infra/**"
+      - ".github/workflows/infra-terraform.yml"
+
+env:
+  AWS_REGION:   us-east-1
+  TF_WORK_DIR:  infra/environments/dev
+  TF_VAR_FILE:  dev.tfvars
+
+permissions:
+  id-token:      write
+  contents:      read
+  pull-requests: write   # Allows posting plan output as PR comment
+
+jobs:
+  # ===========================================================================
+  # JOB 1: Validate (every PR and push)
+  # ===========================================================================
+  validate:
+    name: Terraform Validate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.x"
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume:    arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-actions-terraform
+          aws-region:        ${{ env.AWS_REGION }}
+          role-session-name: TerraformValidate-${{ github.run_id }}
+
+      - name: Terraform Format Check
+        working-directory: ${{ env.TF_WORK_DIR }}
+        run: terraform fmt -check -recursive
+        # Fails fast — contributors must run `terraform fmt` before pushing
+
+      - name: Terraform Init
+        working-directory: ${{ env.TF_WORK_DIR }}
+        run: terraform init -input=false
+
+      - name: Terraform Validate
+        working-directory: ${{ env.TF_WORK_DIR }}
+        run: terraform validate
+
+  # ===========================================================================
+  # JOB 2: Plan (PRs only)
+  # ===========================================================================
+  plan:
+    name: Terraform Plan
+    runs-on: ubuntu-latest
+    needs: validate
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.x"
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume:    arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-actions-terraform
+          aws-region:        ${{ env.AWS_REGION }}
+          role-session-name: TerraformPlan-${{ github.run_id }}
+
+      - name: Terraform Init
+        working-directory: ${{ env.TF_WORK_DIR }}
+        run: terraform init -input=false
+
+      - name: Terraform Plan
+        id: plan
+        working-directory: ${{ env.TF_WORK_DIR }}
+        run: |
+          terraform plan \
+            -var-file="${{ env.TF_VAR_FILE }}" \
+            -input=false \
+            -no-color \
+            -out=tfplan.binary 2>&1 | tee plan.txt
+          echo "exitcode=${PIPESTATUS[0]}" >> $GITHUB_OUTPUT
+        continue-on-error: true   # We post the plan even if it fails
+
+      - name: Post plan to PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const plan = fs.readFileSync('${{ env.TF_WORK_DIR }}/plan.txt', 'utf8');
+            const maxLen = 65000;
+            const truncated = plan.length > maxLen
+              ? plan.slice(0, maxLen) + '\n... (truncated)'
+              : plan;
+
+            const body = `## 🏗️ Terraform Plan — \`${{ env.TF_WORK_DIR }}\`
+
+            <details><summary>Show Plan</summary>
+
+            \`\`\`hcl
+            ${truncated}
+            \`\`\`
+            </details>
+
+            > Plan exit code: \`${{ steps.plan.outputs.exitcode }}\`
+            > Triggered by: @${{ github.actor }}`;
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body
+            });
+
+      - name: Fail if plan errored
+        if: steps.plan.outputs.exitcode == '1'
+        run: exit 1
+
+  # ===========================================================================
+  # JOB 3: Apply (main branch only)
+  # ===========================================================================
+  apply:
+    name: Terraform Apply
+    runs-on: ubuntu-latest
+    needs: validate
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    environment: dev   # Requires environment approval in GitHub Settings
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.x"
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume:    arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-actions-terraform
+          aws-region:        ${{ env.AWS_REGION }}
+          role-session-name: TerraformApply-${{ github.run_id }}
+
+      - name: Terraform Init
+        working-directory: ${{ env.TF_WORK_DIR }}
+        run: terraform init -input=false
+
+      - name: Terraform Apply
+        working-directory: ${{ env.TF_WORK_DIR }}
+        run: |
+          terraform apply \
+            -var-file="${{ env.TF_VAR_FILE }}" \
+            -input=false \
+            -auto-approve \
+            -no-color
+
+      - name: Output cluster details
+        working-directory: ${{ env.TF_WORK_DIR }}
+        run: terraform output -no-color

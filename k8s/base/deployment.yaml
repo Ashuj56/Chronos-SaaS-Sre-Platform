@@ -1,0 +1,172 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# Deployment — SaaS Time-Tracker API
+#
+# SRE patterns implemented:
+#   • livenessProbe  → /healthz  (restart container if event loop is stuck)
+#   • readinessProbe → /readyz   (remove from LB if DB is unreachable)
+#   • resources.requests + limits (CPU throttling before OOM kill)
+#   • RollingUpdate strategy with maxSurge/maxUnavailable (zero-downtime deploys)
+#   • terminationGracePeriodSeconds (matches graceful-shutdown timeout in app)
+#   • securityContext (non-root, read-only root filesystem, no privilege escalation)
+#   • topologySpreadConstraints (spread across nodes/AZs for HA)
+# ═══════════════════════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: saas-api
+  namespace: saas-platform
+  labels:
+    app.kubernetes.io/name: saas-api
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/component: api
+  annotations:
+    # Deployment reason is tracked here — good on-call breadcrumb
+    kubernetes.io/change-cause: "initial deployment"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: saas-api
+  # ── Rolling update strategy ─────────────────────────────────────────────────
+  # maxSurge: 1 — allow one extra pod during rollout
+  # maxUnavailable: 0 — never take a pod down before a new one is ready
+  # This guarantees zero dropped connections during deploys.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: saas-api
+        app.kubernetes.io/version: "latest"
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "3000"
+        prometheus.io/path: "/metrics"
+    spec:
+      # ── Security hardening ─────────────────────────────────────────────────
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+
+      # ── Graceful shutdown ──────────────────────────────────────────────────
+      # Must be > the app's internal timeout (15s) so SIGTERM reaches the app
+      # before Kubernetes force-kills the container.
+      terminationGracePeriodSeconds: 30
+
+      containers:
+        - name: saas-api
+          # In prod (Phase 3+), this is replaced by the ECR image URI.
+          # Kustomize overlays patch this per environment.
+          image: saas-api:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+
+          # ── Environment from ConfigMap ──────────────────────────────────────
+          envFrom:
+            - configMapRef:
+                name: saas-api-config
+
+          # ── Secret env vars ────────────────────────────────────────────────
+          # In local overlay, DATABASE_URL comes from a local Secret.
+          # In prod overlay, it comes from AWS Secrets Manager via ExternalSecret.
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: saas-api-secrets
+                  key: DATABASE_URL
+
+          # ── Resource requests & limits ─────────────────────────────────────
+          # requests: what Kubernetes reserves on the node (scheduling)
+          # limits:   hard ceiling — CPU throttles, memory OOM-kills
+          # Tune these based on load test results (Phase 5).
+          resources:
+            requests:
+              cpu: "100m"      # 0.1 vCPU
+              memory: "128Mi"
+            limits:
+              cpu: "500m"      # 0.5 vCPU — throttles before OOM kill
+              memory: "256Mi"
+
+          # ── Liveness probe → /healthz ──────────────────────────────────────
+          # Kubernetes RESTARTS the container if this fails.
+          # Only checks that the event loop is alive — never the DB.
+          # failureThreshold * periodSeconds = 30s before restart
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10   # Give the app time to start
+            periodSeconds: 10
+            timeoutSeconds: 3
+            successThreshold: 1
+            failureThreshold: 3
+
+          # ── Readiness probe → /readyz ──────────────────────────────────────
+          # Kubernetes REMOVES the pod from Service endpoints if this fails.
+          # Checks DB connectivity — pod stays alive but gets no traffic.
+          # This is the key SRE probe: DB down → no traffic, not a restart.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            successThreshold: 1
+            failureThreshold: 3
+
+          # ── Startup probe ──────────────────────────────────────────────────
+          # Gives slow-starting containers more time before liveness kicks in.
+          # Prevents premature restarts on cold starts (e.g., DB schema init).
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 12   # 12 * 5s = 60s max startup time
+
+          # ── Security context (container-level) ────────────────────────────
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+          # ── Writable tmp volume (needed for Node.js temp files) ───────────
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+
+      volumes:
+        - name: tmp
+          emptyDir: {}
+
+      # ── Topology spread: spread across nodes & availability zones ──────────
+      # Prevents all replicas landing on one node (single point of failure).
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: saas-api
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: saas-api

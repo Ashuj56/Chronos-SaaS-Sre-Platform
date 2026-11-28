@@ -1,0 +1,25 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# PodDisruptionBudget (PDB)
+#
+# Guarantees at least 1 pod remains available during voluntary disruptions:
+#   • Node drains (kubectl drain) during cluster upgrades
+#   • Rolling updates triggered by CI/CD
+#   • Node maintenance / spot instance reclamation
+#
+# SRE reasoning: minAvailable: 1 means Kubernetes will never simultaneously
+# terminate more pods than (replicas - 1). With minReplicas=2 this ensures
+# at least 1 pod always serves traffic — no complete outage during upgrades.
+# ═══════════════════════════════════════════════════════════════════════════════
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: saas-api
+  namespace: saas-platform
+  labels:
+    app.kubernetes.io/name: saas-api
+    app.kubernetes.io/component: disruption-budget
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: saas-api

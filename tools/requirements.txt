@@ -1,0 +1,5 @@
+# tools/requirements.txt
+# No third-party deps required for sre_cli.py — it uses only the stdlib.
+# Install psql (PostgreSQL client) separately for the migrate command.
+# The loadtest tools below are for Phase 5.
+locust==2.29.1

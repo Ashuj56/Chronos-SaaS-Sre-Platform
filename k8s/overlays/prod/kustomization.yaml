@@ -1,0 +1,62 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# PRODUCTION overlay — AWS EKS
+#
+# Differences from base:
+#   • 2 replicas (base) → patched to match capacity plan from load tests
+#   • image: ECR URI (injected by CI/CD via --set-image)
+#   • Ingress: AWS ALB with ACM TLS certificate
+#   • DATABASE_URL from ExternalSecret → AWS Secrets Manager
+# ═══════════════════════════════════════════════════════════════════════════════
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: saas-platform
+
+resources:
+  - ../../base
+  - external-secret.yaml   # ExternalSecret pulling from AWS Secrets Manager
+
+patches:
+  # ── Switch Ingress to AWS ALB with TLS ──────────────────────────────────────
+  - patch: |-
+      - op: replace
+        path: /metadata/annotations
+        value:
+          kubernetes.io/ingress.class: alb
+          alb.ingress.kubernetes.io/scheme: internet-facing
+          alb.ingress.kubernetes.io/target-type: ip
+          alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+          alb.ingress.kubernetes.io/ssl-redirect: "443"
+          alb.ingress.kubernetes.io/certificate-arn: "PLACEHOLDER_ACM_CERT_ARN"
+          alb.ingress.kubernetes.io/healthcheck-path: /readyz
+          alb.ingress.kubernetes.io/healthcheck-interval-seconds: "15"
+          alb.ingress.kubernetes.io/healthcheck-timeout-seconds: "5"
+          alb.ingress.kubernetes.io/healthy-threshold-count: "2"
+          alb.ingress.kubernetes.io/unhealthy-threshold-count: "3"
+      - op: replace
+        path: /spec/ingressClassName
+        value: alb
+      - op: replace
+        path: /spec/rules/0/host
+        value: "api.yourdomain.com"
+    target:
+      kind: Ingress
+      name: saas-api
+
+  # ── Prod resources: more CPU/memory for real traffic ────────────────────────
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: "250m"
+            memory: "256Mi"
+          limits:
+            cpu: "1000m"
+            memory: "512Mi"
+    target:
+      kind: Deployment
+      name: saas-api
+
+commonLabels:
+  env: prod

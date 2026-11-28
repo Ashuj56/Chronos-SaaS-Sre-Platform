@@ -1,0 +1,11 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# Namespace
+# Isolates all SaaS platform resources from kube-system and other workloads.
+# ═══════════════════════════════════════════════════════════════════════════════
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: saas-platform
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    env: base

@@ -1,0 +1,31 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# Service — ClusterIP
+#
+# Routes internal cluster traffic to API pods matching the label selector.
+# The ALB Ingress targets this Service (not the pods directly).
+# Type ClusterIP is correct — the ALB Ingress controller handles external access.
+# ═══════════════════════════════════════════════════════════════════════════════
+apiVersion: v1
+kind: Service
+metadata:
+  name: saas-api
+  namespace: saas-platform
+  labels:
+    app.kubernetes.io/name: saas-api
+    app.kubernetes.io/component: api
+  annotations:
+    # Prometheus discovers this service for scraping via these annotations
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "3000"
+    prometheus.io/path: "/metrics"
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: saas-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http      # Named port "http" on the container (port 3000)
+      protocol: TCP
+  # sessionAffinity: None — stateless API, any pod can serve any request
+  sessionAffinity: None

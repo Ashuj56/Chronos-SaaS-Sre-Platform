@@ -1,0 +1,98 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# PrometheusRule — Alerting rules for the SaaS API
+#
+# Applied by the Prometheus Operator (part of kube-prometheus-stack).
+# Install via Helm (Phase 5):
+#   helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+#   helm install monitoring prometheus-community/kube-prometheus-stack \
+#     --namespace monitoring --create-namespace
+#
+# RED alerts:
+#   HighErrorRate    → 5xx rate > 1% for 2 min
+#   HighP95Latency   → p95 > 500ms for 5 min
+#   PodCrashLooping  → container restarts > 2 in 5 min
+#   DBPoolNearLimit  → (Phase 5+) hook into custom db_pool_* metrics
+# ═══════════════════════════════════════════════════════════════════════════════
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: saas-api-alerts
+  namespace: saas-platform
+  labels:
+    app.kubernetes.io/name: saas-api
+    app.kubernetes.io/component: alerting
+    # This label makes Prometheus Operator pick up the rule
+    prometheus: kube-prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: saas-api.slo
+      interval: 30s
+      rules:
+        # ── Error Rate > 1% ──────────────────────────────────────────────────
+        - alert: HighErrorRate
+          expr: |
+            (
+              sum(rate(http_requests_total{status_code=~"5.."}[2m]))
+              /
+              sum(rate(http_requests_total[2m]))
+            ) > 0.01
+          for: 2m
+          labels:
+            severity: critical
+            team: platform
+          annotations:
+            summary: "High 5xx error rate on saas-api"
+            description: >
+              Error rate is {{ printf "%.2f" $value | humanizePercentage }}
+              over the last 2 minutes. SLO threshold is 1%.
+            runbook_url: "https://github.com/your-org/saas-platform/wiki/runbooks/high-error-rate"
+
+        # ── p95 Latency > 500ms ──────────────────────────────────────────────
+        - alert: HighP95Latency
+          expr: |
+            histogram_quantile(0.95,
+              sum(rate(http_request_duration_seconds_bucket[5m])) by (le)
+            ) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+            team: platform
+          annotations:
+            summary: "p95 API latency above 500ms"
+            description: >
+              p95 response time is {{ $value | humanizeDuration }}.
+              Investigate DB query performance or connection pool exhaustion.
+            runbook_url: "https://github.com/your-org/saas-platform/wiki/runbooks/high-latency"
+
+        # ── Pod CrashLooping ─────────────────────────────────────────────────
+        - alert: PodCrashLooping
+          expr: |
+            increase(kube_pod_container_status_restarts_total{
+              namespace="saas-platform",
+              container="saas-api"
+            }[5m]) > 2
+          for: 1m
+          labels:
+            severity: critical
+            team: platform
+          annotations:
+            summary: "saas-api pod is crash-looping"
+            description: >
+              Pod {{ $labels.pod }} restarted {{ $value }} times in 5 minutes.
+              Check logs: kubectl logs {{ $labels.pod }} -n saas-platform --previous
+            runbook_url: "https://github.com/your-org/saas-platform/wiki/runbooks/crash-loop"
+
+        # ── API completely down ───────────────────────────────────────────────
+        - alert: APIDown
+          expr: |
+            sum(up{job="saas-api"}) == 0
+          for: 1m
+          labels:
+            severity: critical
+            team: platform
+          annotations:
+            summary: "saas-api is completely unreachable"
+            description: >
+              Prometheus cannot scrape any saas-api instance.
+              Immediate investigation required.

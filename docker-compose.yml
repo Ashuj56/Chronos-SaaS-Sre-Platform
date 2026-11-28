@@ -1,0 +1,102 @@
+version: "3.9"
+
+# ---------------------------------------------------------------------------
+# Local development stack:
+#   - PostgreSQL  → database
+#   - Prometheus  → metrics scraping
+#   - Grafana     → dashboards
+#   - API         → the Node.js app (hot-reload via ts-node-dev)
+# ---------------------------------------------------------------------------
+
+networks:
+  saas-net:
+    driver: bridge
+
+volumes:
+  pg-data:
+  prometheus-data:
+  grafana-data:
+
+services:
+  # ── PostgreSQL ────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: saas-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: saasdb
+      POSTGRES_USER: saasuser
+      POSTGRES_PASSWORD: saaspass
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    networks:
+      - saas-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saasuser -d saasdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Prometheus ────────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    container_name: saas-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - saas-net
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.console.libraries=/usr/share/prometheus/console_libraries"
+      - "--web.console.templates=/usr/share/prometheus/consoles"
+
+  # ── Grafana ───────────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.4.2
+    container_name: saas-grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    networks:
+      - saas-net
+    depends_on:
+      - prometheus
+
+  # ── SaaS API ──────────────────────────────────────────────────────────────
+  api:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+      target: development          # Uses dev stage with ts-node-dev
+    container_name: saas-api
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DATABASE_URL: postgres://saasuser:saaspass@postgres:5432/saasdb
+      DB_POOL_MAX: 10
+      DB_IDLE_TIMEOUT_MS: 30000
+      DB_CONNECTION_TIMEOUT_MS: 5000
+      LOG_LEVEL: debug
+    volumes:
+      - ./app/src:/app/src:ro     # Mount source for hot-reload
+    networks:
+      - saas-net
+    depends_on:
+      postgres:
+        condition: service_healthy

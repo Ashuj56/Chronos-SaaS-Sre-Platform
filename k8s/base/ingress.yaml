@@ -1,0 +1,43 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# Ingress
+#
+# LOCAL (kind/minikube): Uses nginx ingress controller — no TLS (HTTP only).
+# PROD (EKS):           Patched by the prod overlay to use the AWS ALB
+#                       Ingress Controller with ACM TLS annotation.
+#
+# Install nginx ingress for kind:
+#   kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml
+#
+# Install nginx ingress for minikube:
+#   minikube addons enable ingress
+# ═══════════════════════════════════════════════════════════════════════════════
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: saas-api
+  namespace: saas-platform
+  labels:
+    app.kubernetes.io/name: saas-api
+    app.kubernetes.io/component: ingress
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    # Rate limiting — prevents a single client from DoS-ing the API
+    nginx.ingress.kubernetes.io/limit-rps: "100"
+    # Request body size limit
+    nginx.ingress.kubernetes.io/proxy-body-size: "1m"
+    # Timeouts tuned to match app's graceful shutdown
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "30"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "30"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: saas-api.local          # Add to /etc/hosts → 127.0.0.1 saas-api.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: saas-api
+                port:
+                  name: http

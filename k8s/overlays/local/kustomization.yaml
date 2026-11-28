@@ -1,0 +1,57 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# LOCAL overlay — kind / minikube
+#
+# Differences from base:
+#   • 1 replica (saves local resources; PDB is relaxed via patch)
+#   • DATABASE_URL points at the host-forwarded PostgreSQL (from docker-compose)
+#   • image uses locally-built tag (no ECR)
+#   • No TLS on Ingress
+# ═══════════════════════════════════════════════════════════════════════════════
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: saas-platform
+
+resources:
+  - ../../base
+  - secret.yaml         # LOCAL ONLY — not committed (git-ignored); create manually
+
+patches:
+  # ── Reduce replicas to 1 for local dev ──────────────────────────────────────
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+    target:
+      kind: Deployment
+      name: saas-api
+
+  # ── Point to locally-built Docker image ─────────────────────────────────────
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/image
+        value: saas-api:local
+    target:
+      kind: Deployment
+      name: saas-api
+
+  # ── HPA: allow 1 replica minimum locally ────────────────────────────────────
+  - patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+    target:
+      kind: HorizontalPodAutoscaler
+      name: saas-api
+
+  # ── PDB: minAvailable 0 locally (only 1 replica) ────────────────────────────
+  - patch: |-
+      - op: replace
+        path: /spec/minAvailable
+        value: 0
+    target:
+      kind: PodDisruptionBudget
+      name: saas-api
+
+commonLabels:
+  env: local
