@@ -35,7 +35,7 @@ resource "aws_iam_role" "github_actions_deploy" {
         }
         StringLike = {
           # Restrict to main branch of your repo only
-          "token.actions.githubusercontent.com:sub" = "repo:YOUR_GITHUB_ORG/YOUR_REPO:ref:refs/heads/main"
+          "token.actions.githubusercontent.com:sub" = "repo:https://github.com/Ashuj56/Chronos-SaaS-Sre-Platform:ref:refs/heads/main"
         }
       }
     }]
@@ -50,9 +50,9 @@ resource "aws_iam_role_policy" "github_actions_deploy" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid    = "ECRAuth"
-        Effect = "Allow"
-        Action = ["ecr:GetAuthorizationToken"]
+        Sid      = "ECRAuth"
+        Effect   = "Allow"
+        Action   = ["ecr:GetAuthorizationToken"]
         Resource = "*"
       },
       {
@@ -70,9 +70,9 @@ resource "aws_iam_role_policy" "github_actions_deploy" {
         Resource = "arn:aws:ecr:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:repository/saas-platform/*"
       },
       {
-        Sid    = "EKSDescribe"
-        Effect = "Allow"
-        Action = ["eks:DescribeCluster"]
+        Sid      = "EKSDescribe"
+        Effect   = "Allow"
+        Action   = ["eks:DescribeCluster"]
         Resource = "*"
       }
     ]

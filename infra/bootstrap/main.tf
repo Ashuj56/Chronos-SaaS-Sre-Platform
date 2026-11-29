@@ -66,7 +66,7 @@ resource "random_id" "suffix" {
 resource "aws_s3_bucket_versioning" "tf_state" {
   bucket = aws_s3_bucket.tf_state.id
   versioning_configuration {
-    status = "Enabled"   # Versioning lets you roll back a corrupted state
+    status = "Enabled" # Versioning lets you roll back a corrupted state
   }
 }
 

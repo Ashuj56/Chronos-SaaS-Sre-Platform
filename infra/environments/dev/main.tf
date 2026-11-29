@@ -26,7 +26,7 @@ terraform {
   # Replace bucket/dynamodb_table with outputs from bootstrap:
   #   cd infra/bootstrap && terraform output
   backend "s3" {
-    bucket         = "REPLACE_WITH_BOOTSTRAP_OUTPUT_state_bucket_name"
+    bucket         = "saas-platform-tfstate-f33f8069"
     key            = "dev/terraform.tfstate"
     region         = "us-east-1"
     encrypt        = true
