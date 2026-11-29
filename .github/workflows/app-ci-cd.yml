@@ -236,7 +236,7 @@ jobs:
             --namespace ${{ env.K8S_NAMESPACE }} \
             --timeout=300s
 
-      # ── Post-deploy smoke test ─────────────────────────────────────────────
+      # ── Post-deploy smoke test ─────────────────────────────────────────
       - name: Smoke test — /readyz
         run: |
           kubectl run smoke-test \
