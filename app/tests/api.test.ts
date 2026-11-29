@@ -1,3 +1,7 @@
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL =
+  process.env.DATABASE_URL ?? 'postgres://saasuser:saaspass@localhost:5432/saasdb';
+
 import request from 'supertest';
 import { app } from '../src/index';
 import { pool, initDb, closePool } from '../src/db/pool';
@@ -6,15 +10,15 @@ import { pool, initDb, closePool } from '../src/db/pool';
 // These tests require a running PostgreSQL instance.
 // Run with: docker compose up postgres -d && npm test
 
+beforeAll(async () => {
+  await initDb();
+});
+
+afterAll(async () => {
+  await closePool();
+});
+
 describe('Health Endpoints', () => {
-  beforeAll(async () => {
-    await initDb();
-  });
-
-  afterAll(async () => {
-    await closePool();
-  });
-
   describe('GET /healthz', () => {
     it('returns 200 and status ok', async () => {
       const res = await request(app).get('/healthz').expect(200);
@@ -38,7 +42,6 @@ describe('Projects API', () => {
   let createdProjectId: string;
 
   beforeAll(async () => {
-    await initDb();
     // Seed a test tenant
     await pool.query(
       `INSERT INTO tenants (id, name)
@@ -50,7 +53,6 @@ describe('Projects API', () => {
 
   afterAll(async () => {
     await pool.query('DELETE FROM tenants WHERE id = $1', [TENANT_ID]);
-    await closePool();
   });
 
   it('POST /api/v1/projects — creates a project', async () => {
@@ -115,21 +117,19 @@ describe('Time Entries API', () => {
   let entryId: string;
 
   beforeAll(async () => {
-    await initDb();
     await pool.query(
       `INSERT INTO tenants (id, name) VALUES ($1, 'Time Tenant') ON CONFLICT (id) DO NOTHING`,
       [TENANT_ID],
     );
-    const res = await pool.query(
+    const res = await pool.query<{ id: string }>(
       `INSERT INTO projects (tenant_id, name) VALUES ($1, 'Time Project') RETURNING id`,
       [TENANT_ID],
     );
-    projectId = res.rows[0].id as string;
+    projectId = res.rows[0].id;
   });
 
   afterAll(async () => {
     await pool.query('DELETE FROM tenants WHERE id = $1', [TENANT_ID]);
-    await closePool();
   });
 
   it('POST /api/v1/time-entries — creates a time entry', async () => {

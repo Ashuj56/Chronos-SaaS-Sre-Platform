@@ -44,7 +44,9 @@ CMD ["npx", "ts-node-dev", "--respawn", "--transpile-only", "src/index.ts"]
 FROM base AS production
 # Copy only prod dependencies
 COPY package.json package-lock.json* ./
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm ci --omit=dev \
+    && npm cache clean --force \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /opt/yarn*
 
 # Copy compiled output from builder
 COPY --from=builder /app/dist ./dist
