@@ -205,7 +205,7 @@ jobs:
           push:       true
           tags: |
             ${{ env.ECR_REGISTRY }}/${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
-            ${{ env.ECR_REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+           
           cache-from: type=gha
           cache-to:   type=gha,mode=max
 
