@@ -168,13 +168,10 @@ jobs:
 
   # ===========================================================================
   # JOB 3: Push to ECR & Deploy (main branch only)
-  # ===========================================================================-
+  # ===========================================================================
   deploy:
     name: Push to ECR & Deploy to EKS
     runs-on: ubuntu-latest
-    permissions:
-    id-token: write
-    contents: read
     needs: [lint-and-test, build-and-scan]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
 
