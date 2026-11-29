@@ -133,7 +133,7 @@ jobs:
       - name: Run Trivy vulnerability scan
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: "saas-api:${{ env.IMAGE_TAG }}"
+          image-ref: "aas-api:scan-${{ github.sha }}"
           format: "sarif"
           output: "trivy-results.sarif"
           severity: "CRITICAL,HIGH"
