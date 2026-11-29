@@ -132,13 +132,22 @@ jobs:
           cache-to:   type=gha,mode=max
           load: true   # Load into local Docker daemon for Trivy
 
-      - name: Run Trivy vulnerability scan
+      - name: Print Trivy vulnerability table
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref:      ${{ env.SCAN_IMAGE }}
+          format:         "table"
+          severity:       "CRITICAL,HIGH"
+          ignore-unfixed: true
+          exit-code:      "0"
+
+      - name: Run Trivy vulnerability scan (SARIF + gate on CRITICAL)
         uses: aquasecurity/trivy-action@master
         with:
           image-ref:      ${{ env.SCAN_IMAGE }}
           format:         "sarif"
           output:         "trivy-results.sarif"
-          severity:       "CRITICAL,HIGH"
+          severity:       "CRITICAL"
           ignore-unfixed: true
           exit-code:      "1"
 

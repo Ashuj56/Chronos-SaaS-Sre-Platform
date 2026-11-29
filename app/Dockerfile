@@ -13,8 +13,9 @@ ARG NODE_VERSION=20
 # ── base ──────────────────────────────────────────────────────────────────────
 FROM node:${NODE_VERSION}-alpine AS base
 WORKDIR /app
-# Create a non-root user — running as root is a container security anti-pattern
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+# Patch Alpine OS packages + create a non-root user
+RUN apk upgrade --no-cache \
+    && addgroup -S appgroup && adduser -S appuser -G appgroup
 ENV NODE_ENV=production
 
 # ── deps ──────────────────────────────────────────────────────────────────────
