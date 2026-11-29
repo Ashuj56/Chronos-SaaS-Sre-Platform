@@ -65,7 +65,7 @@ resource "aws_db_instance" "postgres" {
   publicly_accessible    = false   # Never expose RDS to internet
 
   # ── Backup & Maintenance ──────────────────────────────────────────────────
-  backup_retention_period = 7
+  backup_retention_period = 1
   backup_window           = "03:00-04:00"
   maintenance_window      = "Mon:04:00-Mon:05:00"
   copy_tags_to_snapshot   = true
@@ -74,8 +74,8 @@ resource "aws_db_instance" "postgres" {
   multi_az = var.multi_az
 
   # ── Performance Insights — query-level diagnostics ───────────────────────
-  performance_insights_enabled          = true
-  performance_insights_retention_period = 7
+  performance_insights_enabled          = false
+  performance_insights_retention_period = 0
 
   # ── Deletion protection ───────────────────────────────────────────────────
   deletion_protection = var.deletion_protection

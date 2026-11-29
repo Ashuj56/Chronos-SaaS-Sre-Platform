@@ -119,7 +119,7 @@ resource "aws_security_group" "alb" {
   vpc_id      = aws_vpc.main.id
 
   ingress {
-    description = "HTTP — redirects to HTTPS"
+    description = "HTTP - redirects to HTTPS"
     from_port   = 80
     to_port     = 80
     protocol    = "tcp"
@@ -148,7 +148,7 @@ resource "aws_security_group" "alb" {
 # EKS Nodes SG: app traffic from ALB only
 resource "aws_security_group" "eks_nodes" {
   name        = "${var.project}-${var.environment}-eks-nodes-sg"
-  description = "EKS worker nodes — allow app traffic from ALB only"
+  description = "EKS worker nodes - allow app traffic from ALB only"
   vpc_id      = aws_vpc.main.id
 
   ingress {
@@ -178,10 +178,11 @@ resource "aws_security_group" "eks_nodes" {
   tags = { Name = "${var.project}-${var.environment}-eks-nodes-sg" }
 }
 
+
 # RDS SG: PostgreSQL from EKS nodes ONLY — no public access ever
 resource "aws_security_group" "rds" {
   name        = "${var.project}-${var.environment}-rds-sg"
-  description = "RDS PostgreSQL — allow port 5432 from EKS nodes only"
+  description = "RDS PostgreSQL - allow port 5432 from EKS nodes only"
   vpc_id      = aws_vpc.main.id
 
   ingress {
