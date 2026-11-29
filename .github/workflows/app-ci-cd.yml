@@ -150,6 +150,15 @@ jobs:
           severity:       "CRITICAL"
           ignore-unfixed: true
           exit-code:      "1"
+      
+      - name: Print Trivy findings to console on failure
+        if: failure()
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ env.SCAN_IMAGE }}
+          format: "table"
+          severity: "CRITICAL,HIGH"
+          exit-code: "0"
 
       - name: Upload Trivy SARIF report
         uses: github/codeql-action/upload-sarif@v4

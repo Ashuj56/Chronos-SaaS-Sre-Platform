@@ -13,7 +13,6 @@ ARG NODE_VERSION=20
 # ── base ──────────────────────────────────────────────────────────────────────
 FROM node:${NODE_VERSION}-alpine AS base
 WORKDIR /app
-# Patch Alpine OS packages + create a non-root user
 RUN apk upgrade --no-cache \
     && addgroup -S appgroup && adduser -S appuser -G appgroup
 ENV NODE_ENV=production
@@ -43,7 +42,6 @@ CMD ["npx", "ts-node-dev", "--respawn", "--transpile-only", "src/index.ts"]
 # ── production ────────────────────────────────────────────────────────────────
 # Minimal final image — only production deps + compiled JS
 FROM base AS production
-# Copy only prod dependencies
 COPY package.json package-lock.json* ./
 RUN npm ci --omit=dev \
     && npm cache clean --force \
