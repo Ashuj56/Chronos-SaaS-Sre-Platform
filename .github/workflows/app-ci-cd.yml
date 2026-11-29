@@ -175,7 +175,7 @@ jobs:
     needs: [lint-and-test, build-and-scan]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
 
-    environment: dev   # GitHub environment with required reviewers (optional)
+    # environment: dev   # GitHub environment with required reviewers (optional)
 
     steps:
       - name: Checkout
